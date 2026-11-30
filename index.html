@@ -1404,6 +1404,7 @@ init();
   var CLIENT_ID='1015586213379-vbrg3vr92e5vmum80e9vic84miskuel0.apps.googleusercontent.com';
   var FILE='geobiol-claves-sync.json', SCOPE='https://www.googleapis.com/auth/drive.appdata';
   var ON='geobiol_gsync_on', LAST='geobiol_gsync_last';
+  var TOK='geobiol_gsync_tok', HINT='geobiolsac@gmail.com';
   var tok=null, exp=0, tc=null, busy=false, timer=null, fileId=null;
   function $g(id){return document.getElementById(id)}
   function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
@@ -1415,16 +1416,19 @@ init();
     if(window.google&&google.accounts&&google.accounts.oauth2)return res();
     var sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;
     sc.onload=function(){res()};sc.onerror=function(){rej(new Error('offline'))};document.head.appendChild(sc);});}
+  function saveTok(){ls(TOK,JSON.stringify({tok:tok,exp:exp}))}
+  function dropTok(){tok=null;exp=0;try{localStorage.removeItem(TOK)}catch(e){}}
+  (function(){try{var o=JSON.parse(ls(TOK)||'null');if(o&&o.tok&&o.exp-Date.now()>60000){tok=o.tok;exp=o.exp}else if(o)dropTok()}catch(e){}})();
   function valid(){return tok&&Date.now()<exp-60000}
   function getToken(){return loadGIS().then(function(){return new Promise(function(res,rej){
     if(valid())return res(tok);
-    if(!tc)tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:function(){}});
-    tc.callback=function(r){if(r.error)return rej(new Error(r.error));tok=r.access_token;exp=Date.now()+(Number(r.expires_in)||3600)*1000;ls(ON,'1');res(tok)};
+    if(!tc)tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,login_hint:HINT,callback:function(){}});
+    tc.callback=function(r){if(r.error)return rej(new Error(r.error));tok=r.access_token;exp=Date.now()+(Number(r.expires_in)||3600)*1000;saveTok();ls(ON,'1');res(tok)};
     tc.error_callback=function(e){rej(new Error((e&&e.type)||'popup'))};
-    tc.requestAccessToken({prompt:ls(ON)?'':'consent'});
+    tc.requestAccessToken({prompt:ls(ON)?'':'consent',login_hint:HINT});
   })})}
   function api(path,opt){opt=opt||{};opt.headers=Object.assign({Authorization:'Bearer '+tok},opt.headers||{});
-    return fetch('https://www.googleapis.com/'+path,opt).then(function(r){if(r.status===401){tok=null;throw new Error('401')}if(!r.ok)throw new Error('HTTP '+r.status);return r})}
+    return fetch('https://www.googleapis.com/'+path,opt).then(function(r){if(r.status===401){dropTok();throw new Error('401')}if(!r.ok)throw new Error('HTTP '+r.status);return r})}
   function findFile(){return api('drive/v3/files?spaces=appDataFolder&fields=files(id)&q='+encodeURIComponent("name='"+FILE+"'"))
     .then(function(r){return r.json()}).then(function(j){return j.files&&j.files[0]?j.files[0].id:null})}
   var basePersist=window.persist;
@@ -1457,7 +1461,8 @@ init();
   };
   document.addEventListener('DOMContentLoaded',function(){});
   function wire(){var b=$g('btnGSync');if(b)b.addEventListener('click',sync);idle();
-    window.addEventListener('online',function(){if(valid())sync()});}
+    window.addEventListener('online',function(){if(valid())sync()});
+    if(ls(ON)&&valid())sync();}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',wire);else wire();
 })();
 </script>
