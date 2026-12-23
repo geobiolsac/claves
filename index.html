@@ -223,10 +223,9 @@ input[type=range]{width:100%;accent-color:var(--primary)}
           </div>
         </div>
         <div class="manual">
-          <label class="f">O escribe una clave
+          <label class="f">¿Ya tienes la clave? Escríbela aquí
             <input type="text" id="fManual" inputmode="numeric" maxlength="4" pattern="[0-9]*" placeholder="4 dígitos" autocomplete="off">
           </label>
-          <button type="button" class="btn" id="btnManual">Usar</button>
         </div>
         <p class="manualmsg" id="manualMsg" role="status"></p>
         <p class="avail" id="avail"></p>
@@ -404,6 +403,10 @@ input[type=range]{width:100%;accent-color:var(--primary)}
             <button type="button" class="btn" id="gCopy">Copiar</button>
             <button type="button" class="btn" id="gUse">Usar en el registro</button>
           </div>
+          <div class="manual" style="display:block">
+            <p class="hint" style="margin:0 0 8px">¿Ya tienes una contraseña y solo quieres registrarla?</p>
+            <button type="button" class="btn" id="gOwn">Escribir la mía</button>
+          </div>
           <label class="f" style="margin-top:16px"><span>Longitud: <b id="gLenV">16</b> caracteres</span>
             <input type="range" id="gLen" min="8" max="64" value="16">
           </label>
@@ -428,8 +431,8 @@ input[type=range]{width:100%;accent-color:var(--primary)}
             <label class="f full">Usuario o correo
               <input type="text" id="vUsuario" autocomplete="off" autocapitalize="off" spellcheck="false">
             </label>
-            <label class="f full">Contraseña
-              <span class="pwrow"><input type="password" id="vClave" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="eye" id="vClaveEye"></button></span>
+            <label class="f full">Contraseña (escribe la tuya o usa la generada)
+              <span class="pwrow"><input type="password" id="vClave" placeholder="Letras, números y símbolos" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="eye" id="vClaveEye"></button></span>
             </label>
             <label class="f full">Dirección web (opcional)
               <input type="text" id="vUrl" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -546,7 +549,7 @@ var COLS=['Clave','Fecha','Empresa de transporte','Departamento','Agencia destin
 var REQ=[['empresa','empresa'],['departamento','departamento'],['agencia','agencia'],['producto','producto']];
 
 var $=function(id){return document.getElementById(id)};
-var state={entries:[],set:{allowPair:false,avoidSeq:true,avoidUsed:true,lastBackup:null},key:null,manual:false,editing:null,armed:null,q:'',filter:'all'};
+var state={entries:[],set:{allowPair:false,avoidSeq:true,avoidUsed:true,lastBackup:null},key:null,manual:false,repetidaOk:null,editing:null,armed:null,q:'',filter:'all'};
 var storageWarned=false;
 
 function lsGet(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
@@ -592,13 +595,22 @@ function renderKey(){
   $('keyState').textContent=!k?'Sin generar':(state.editing?'Editando entrada':(state.manual?'Manual · sin guardar':'Sin guardar'));
 }
 function manualMsg(txt,kind){var m=$('manualMsg');m.textContent=txt||'';m.className='manualmsg'+(kind?' '+kind:'')}
+function enUso(k){return state.entries.filter(function(e){return e.id!==state.editing&&!e.libre&&e.clave===k})[0]||null}
+function claveOriginal(){var e=state.editing&&state.entries.filter(function(x){return x.id===state.editing})[0];return e||null}
+function saveLabel(){$('btnSave').textContent=state.repetidaOk?'Guardar igual (clave repetida)':(state.editing?'Guardar cambios':'Guardar en la lista')}
+/* La clave escrita se toma sola al completar los 4 dígitos. */
 function useManual(){
   var v=$('fManual').value.replace(/\D/g,'');
-  if(!/^\d{4}$/.test(v)){manualMsg('Escribe exactamente 4 dígitos.','bad');return}
-  if(usedSet().has(v)){manualMsg('La clave '+v+' ya está en uso. Márcala como recogida en la lista o elige otra.','bad');return}
+  state.repetidaOk=null; saveLabel();
+  if(v.length<4){
+    if(state.manual||v){var o=claveOriginal();state.key=o?o.clave:null;state.manual=o?!!o.manual:false;renderKey()}
+    manualMsg(v?'Faltan '+(4-v.length)+' de 4 dígitos.':'');return;
+  }
   state.key=v; state.manual=true; renderKey();
-  if(!isValidKey(v,opts())) manualMsg('La clave '+v+' no cumple las reglas (dígitos repetidos o secuencia). Se registrará igual, como manual.','warn');
-  else manualMsg('Clave '+v+' lista para registrar.');
+  var u=enUso(v);
+  if(u) manualMsg('La clave '+v+' ya está en uso: '+[u.empresa,u.departamento,u.cliente,fmtDate(u.fecha)].filter(Boolean).join(', ')+'. Puedes guardarla igual; te pediré confirmar.','warn');
+  else if(!isValidKey(v,opts())) manualMsg('La clave '+v+' no cumple las reglas (dígitos repetidos o secuencia), pero puedes guardarla igual.','warn');
+  else manualMsg('Clave '+v+' lista. Llena los datos y guarda. Si el envío fue otro día, cambia la fecha.');
 }
 function renderAvail(){
   var n=candidates(opts(),usedSet()).length;
@@ -610,7 +622,7 @@ function resetBtn(){state.armedReset=false;var b=$('btnReset');b.textContent='Li
 function generate(){
   var k=pickKey(opts(),usedSet());
   if(!k){toast('No quedan claves disponibles. Cambia las reglas.');return}
-  state.key=k; state.manual=false; $('fManual').value=''; manualMsg(''); renderKey();
+  state.key=k; state.manual=false; state.repetidaOk=null; saveLabel(); $('fManual').value=''; manualMsg(''); renderKey();
 }
 
 /* ---------- Formulario ---------- */
@@ -618,14 +630,14 @@ function resetForm(){
   $('form').reset();
   $('fFecha').value=todayISO();
   $('fEstado').value='Pendiente';
-  state.editing=null; state.key=null; state.manual=false; $('fManual').value=''; manualMsg('');
+  state.editing=null; state.key=null; state.manual=false; state.repetidaOk=null; $('fManual').value=''; manualMsg('');
   $('editBanner').hidden=true; $('btnCancel').hidden=true;
   $('btnSave').textContent='Guardar en la lista';
   renderKey(); renderAvail();
 }
 function startEdit(id){
   var e=state.entries.filter(function(x){return x.id===id})[0]; if(!e) return;
-  state.editing=id; state.key=e.clave; state.manual=!!e.manual; $('fManual').value=''; manualMsg('');
+  state.editing=id; state.key=e.clave; state.repetidaOk=null; state.manual=!!e.manual; $('fManual').value=''; manualMsg('');
   $('fFecha').value=e.fecha||todayISO();
   $('fEmpresa').value=e.empresa||''; $('fDepto').value=e.departamento||'';
   $('fAgencia').value=e.agencia||''; $('fProducto').value=e.producto||'';
@@ -649,8 +661,14 @@ function readForm(){
 }
 function onSubmit(ev){
   ev.preventDefault();
+  var esc4=$('fManual').value;
+  if(esc4&&esc4.length<4){toast('La clave escrita está incompleta: faltan '+(4-esc4.length)+' dígitos.');$('fManual').focus();return}
   if(!state.key){toast('Primero genera o escribe una clave.');return}
-  if(state.manual && usedSet().has(state.key)){toast('La clave '+state.key+' ya está en uso.');return}
+  var orig=claveOriginal();
+  if(state.manual && !(orig&&orig.clave===state.key) && enUso(state.key) && state.repetidaOk!==state.key){
+    state.repetidaOk=state.key; saveLabel();
+    toast('La clave '+state.key+' ya está en uso en otro envío. Pulsa otra vez para guardarla igual.');return;
+  }
   var d=readForm();
   if(state.editing){
     var e=state.entries.filter(function(x){return x.id===state.editing})[0];
@@ -872,9 +890,8 @@ function init(){
   $('optPair').checked=!!state.set.allowPair; $('optSeq').checked=!!state.set.avoidSeq; $('optUsed').checked=!!state.set.avoidUsed;
 
   $('btnGen').addEventListener('click',generate);
-  $('btnManual').addEventListener('click',useManual);
-  $('fManual').addEventListener('input',function(){this.value=this.value.replace(/\D/g,'').slice(0,4)});
-  $('fManual').addEventListener('keydown',function(ev){if(ev.key==='Enter'){ev.preventDefault();useManual()}});
+  $('fManual').addEventListener('input',function(){this.value=this.value.replace(/\D/g,'').slice(0,4);useManual()});
+  $('fManual').addEventListener('keydown',function(ev){if(ev.key==='Enter'){ev.preventDefault();useManual();if(state.manual)$('fEmpresa').focus()}});
   $('btnCopyKey').addEventListener('click',function(){state.key?copyText(state.key,'Clave copiada'):toast('Primero genera una clave.')});
   [['optPair','allowPair'],['optSeq','avoidSeq'],['optUsed','avoidUsed']].forEach(function(p){
     $(p[0]).addEventListener('change',function(){
@@ -1202,7 +1219,7 @@ function vRenderList(){
   var q=V.q.trim().toLowerCase();
   var rows=q?all.filter(function(e){return [e.sitio,e.usuario,e.url,e.notas].join(' ').toLowerCase().indexOf(q)>=0}):all;
   $('vCount').textContent=all.length+(all.length===1?' cuenta':' cuentas');
-  if(!all.length){host.innerHTML='<div class="empty"><b>Aún no hay contraseñas guardadas</b>Genera una a la izquierda, escribe dónde se usa y pulsa Guardar.</div>';return}
+  if(!all.length){host.innerHTML='<div class="empty"><b>Aún no hay contraseñas guardadas</b>Genera una o escribe la tuya, indica dónde se usa y pulsa Guardar.</div>';return}
   if(!rows.length){host.innerHTML='<div class="empty"><b>Sin resultados</b>Prueba con otra búsqueda.</div>';return}
   host.innerHTML=rows.map(function(e){
     var shown=!!V.shown[e.id], armed=V.armedDel===e.id;
@@ -1363,6 +1380,11 @@ function vaultInit(){
     if(!V.gen){toast('Primero genera una contraseña.');return}
     $('vClave').value=V.gen; toast('Contraseña puesta en el registro. Falta indicar dónde se usa.');
     if(!$('vSitio').value) $('vSitio').focus();
+  });
+  $('gOwn').addEventListener('click',function(){
+    if(V.gen&&$('vClave').value===V.gen) $('vClave').value='';
+    $('vClave').type='text'; setEye('vClaveEye',true);
+    $('vClave').scrollIntoView({block:'center'}); $('vClave').focus();
   });
   $('vBtnSave').addEventListener('click',vSaveEntry);
   $('vBtnCancel').addEventListener('click',function(){vResetForm();toast('Edición cancelada')});
