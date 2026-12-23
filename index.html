@@ -28,9 +28,10 @@
   }
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-.wrap{max-width:1320px;margin:0 auto;padding:18px 16px 56px}
+.wrap{margin:0 auto;padding:18px clamp(16px,2vw,40px) 56px}
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 
@@ -136,9 +137,19 @@ input[type=file]{display:none}
 .chip:hover{border-color:var(--teal)}
 .chip svg{vertical-align:-2px;margin-left:5px;opacity:.6}
 .chip span{color:var(--muted)}
-@media screen and (min-width:1000px){.tbl td[data-label="Detalle"]{min-width:12.5rem}.tbl td,.tbl th{padding-left:6px;padding-right:6px}.tbl td.acts{width:13rem;min-width:13rem;padding-right:0}.tbl .acts .btn{padding:4px 7px;font-size:12px;margin-right:3px}.tbl .chips{gap:4px}.tbl .chip{white-space:nowrap;border-radius:6px;padding:2px 7px;min-height:26px;font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis}}
-.alerta{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;background:var(--pend-bg);color:var(--pend-fg);border-radius:8px;padding:12px 14px;margin-bottom:16px;font-size:14px}
-.alerta div{flex:1 1 220px;min-width:0}
+@media screen and (min-width:1000px){.tbl td[data-label="Detalle"]{min-width:10rem}.tbl td,.tbl th{padding-left:6px;padding-right:6px}.tbl td.acts{width:12.5rem;min-width:12.5rem;padding-right:0}.tbl .acts .btn{padding:4px 7px;font-size:12px;margin-right:3px}.tbl .chips{gap:4px}.tbl .chip{white-space:nowrap;border-radius:6px;padding:2px 7px;min-height:26px;font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis}}
+@media screen and (min-width:1300px){.tbl td.acts{width:15.5rem;min-width:15.5rem}}
+@media screen and (min-width:1700px){.tbl td.acts{width:20rem;min-width:20rem}}
+.cabeza{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.cabeza h2{margin:0}
+.btn.viejas{font-size:15px;padding:12px 18px}
+.btn.viejas.hay{background:var(--pend-bg);color:var(--pend-fg);border-color:var(--pend-fg)}
+.btn.viejas[aria-pressed="true"]{box-shadow:0 0 0 2px var(--teal)}
+@media (min-width:1300px){
+  #form .fields{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #form .fields .prod{grid-column:span 2}
+  #form #more .full{grid-column:span 2}
+}
 /* Resumen */
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px 0;text-align:center}
 .cal i{font-style:normal;font-size:11.5px;color:var(--muted);padding:4px 0}
@@ -242,7 +253,6 @@ input[type=range]{width:100%;accent-color:var(--primary)}
   </nav>
 
   <div id="tabClaves">
-  <div class="alerta noprint" id="alerta" hidden><div id="alertaTxt"></div><button type="button" class="btn sm" id="btnAlerta">Ver esas claves</button></div>
   <div class="grid noprint">
 
     <!-- Generador -->
@@ -314,7 +324,7 @@ input[type=range]{width:100%;accent-color:var(--primary)}
             <input type="text" id="fAgencia" list="dlAgencia" placeholder="Ej. Agencia Av. Ejército">
             <datalist id="dlAgencia"></datalist>
           </label>
-          <label class="f full">Producto GEOBIOL enviado
+          <label class="f full prod">Producto GEOBIOL enviado
             <input type="text" id="fProducto" list="dlProducto" placeholder="Producto y cantidad">
             <datalist id="dlProducto"></datalist>
           </label>
@@ -350,7 +360,10 @@ input[type=range]{width:100%;accent-color:var(--primary)}
 
   <!-- Lista -->
   <section class="card" style="margin-top:16px" aria-labelledby="hList">
-    <h2 id="hList" class="noprint">Lista de claves</h2>
+    <div class="cabeza noprint">
+      <h2 id="hList">Lista de claves</h2>
+      <button type="button" class="btn viejas" id="btnAlerta" aria-pressed="false"></button>
+    </div>
     <div class="printonly"><b>GEOBIOL · Claves de entrega</b> — impreso el <span id="printDate"></span></div>
     <div class="toolbar noprint">
       <input type="search" id="q" placeholder="Buscar clave, empresa, agencia, producto…" aria-label="Buscar">
@@ -979,12 +992,10 @@ function diasUso(e){
   return Math.max(0,Math.round((dISO(todayISO())-new Date(a.getFullYear(),a.getMonth(),a.getDate()))/86400000));
 }
 function renderAlerta(){
-  var v=state.entries.filter(function(e){return diasUso(e)>=DIAS_AVISO}).sort(function(a,b){return diasUso(b)-diasUso(a)});
-  $('alerta').hidden=!v.length;
-  $('tabBtnClaves').textContent='Entregas'+(v.length?' ('+v.length+')':'');
-  if(!v.length) return;
-  var m=v[0];
-  $('alertaTxt').innerHTML='<b>'+(v.length===1?'1 clave lleva':v.length+' claves llevan')+' '+DIAS_AVISO+' días o más ocupada'+(v.length>1?'s':'')+'.</b> La más antigua es '+esc(m.clave)+(m.cliente?', de '+esc(m.cliente):'')+', con '+diasUso(m)+' días. Si ya la recogieron, márcala como recogida.';
+  var n=state.entries.filter(function(e){return diasUso(e)>=DIAS_AVISO}).length, b=$('btnAlerta');
+  b.textContent=(n===1||!n?'Clave':'Claves')+' con +'+DIAS_AVISO+' días ('+n+')';
+  b.classList.toggle('hay',n>0); b.setAttribute('aria-pressed',String(state.filter==='viejas'));
+  $('tabBtnClaves').textContent='Entregas'+(n?' ('+n+')':'');
 }
 
 /* ---------- Resumen por rango ---------- */
@@ -1301,7 +1312,11 @@ function init(){
     else if(ev.target.id==='fDni') alEscribirDni();
     if(/^f(Dni|Ruc|Cel|Correo)$/.test(ev.target.id)) contactoAviso();
   });
-  $('btnAlerta').addEventListener('click',function(){state.q=$('q').value='';state.filter=$('flt').value='viejas';renderList();$('q').scrollIntoView({block:'start',behavior:'smooth'})});
+  $('btnAlerta').addEventListener('click',function(){
+    var ver=state.filter!=='viejas';
+    if(ver&&!state.entries.some(function(e){return diasUso(e)>=DIAS_AVISO})){toast('Ninguna clave lleva '+DIAS_AVISO+' días o más en uso.');return}
+    state.q=$('q').value=''; state.filter=$('flt').value=ver?'viejas':'all'; renderList(); renderAlerta();
+  });
   $('cNew').addEventListener('click',function(){abreCliente(null)});
   $('cSave').addEventListener('click',guardaFichaCliente);
   $('cCancel').addEventListener('click',function(){$('cForm').hidden=true});
@@ -1327,7 +1342,7 @@ function init(){
     toast(uso+(uso===1?' clave liberada':' claves liberadas')+'. El historial se conserva.');
   });
   $('q').addEventListener('input',function(){state.q=$('q').value;renderList()});
-  $('flt').addEventListener('change',function(){state.filter=$('flt').value;renderList()});
+  $('flt').addEventListener('change',function(){state.filter=$('flt').value;renderList();renderAlerta()});
 
   $('listHost').addEventListener('click',function(ev){
     var b=ev.target.closest('button[data-act]'); if(!b) return;
